@@ -1,10 +1,11 @@
-// Firebase web app configuration.
-// Copy the values from Firebase Console → Project settings → Your apps → Web app.
-// These values are public client configuration; protect your database with database.rules.json.
+// Firebase web app configuration for restart-game-web.
+// Client config is public by design; access is controlled by Firebase Authentication and Database Rules.
 window.RESTART_FIREBASE_CONFIG = {
-  apiKey: "PASTE_FIREBASE_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  databaseURL: "https://YOUR_PROJECT-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "YOUR_PROJECT",
-  appId: "PASTE_FIREBASE_APP_ID"
+  apiKey: "AIzaSyA3wxTgSWh0fhPVBnTlLckbI2Bz4-ZbaYM",
+  authDomain: "restart-game-21773.firebaseapp.com",
+  databaseURL: "https://restart-game-21773-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "restart-game-21773",
+  storageBucket: "restart-game-21773.firebasestorage.app",
+  messagingSenderId: "688442393578",
+  appId: "1:688442393578:web:2a8b5baa2fde8bccdf2893"
 };
