@@ -94,7 +94,7 @@ function roundTwo(){
     '</div>'+
     '<div class="logic-output"><div class="logic-output-head"><b>Y</b><span class="signal-dot '+(out===1?"on":"")+'"></span></div><strong class="logic-output-value">'+out+'</strong><small>ВЫХОД СХЕМЫ</small></div>'+
    '</div>'+
-   '<aside class="truth-panel"><h3>Требуемый сигнал</h3><p>Сверь все четыре комбинации</p><table class="truth-table"><thead><tr><th>A</th><th>B</th><th>Y</th><th>СХЕМА</th></tr></thead><tbody>'+actualRows+'</tbody></table><div class="truth-legend"><span><i class="legend-dot"></i> Совпадает</span><span>Цель: XOR</span></div></aside>'+
+   '<aside class="truth-panel"><h3>Требуемый сигнал</h3><p>Сверь все четыре комбинации</p><table class="truth-table"><thead><tr><th>A</th><th>B</th><th>Y</th><th>СХЕМА</th></tr></thead><tbody>'+actualRows+'</tbody></table><div class="truth-legend"><span><i class="legend-dot"></i> Выход совпадает</span><span>4 комбинации</span></div></aside>'+
   '</div>'+
   '<div class="gate-drag-hint"><span class="drag-hint-icon">↗</span> Перетащи вентиль в слот или коснись карточки</div>'+
   '<div class="gate-options visual-gates">'+options+'</div>'+
