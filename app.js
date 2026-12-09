@@ -38,7 +38,70 @@ function begin(){if(!isHost)return;let now=Date.now();roomRef.child("game").upda
 function roundView(){let i=roomData.game.roundIndex,p=roomData.players?.[uid]||{},solved=!!p.solved?.[i],hint=!!roomData.hints?.[i]?.[uid],g=stageState.gate||"AND";let body=i===0?roundOne():i===1?roundTwo():i===2?roundThree():roundFour();return '<div class="roundtop"><div><div class="eyebrow">ИСПЫТАНИЕ '+(i+1)+' / '+roomData.meta.settings.rounds+'</div><h1>'+rounds[i].name+'</h1><p class="muted">'+rounds[i].sub+'</p></div><div class="timer"><small class="muted">ОСТАЛОСЬ</small><br><strong id="clock">--:--</strong></div></div><div class="bar"><span style="width:'+((i+1)/roomData.meta.settings.rounds*100)+'%"></span></div>'+body+(hint?'<div class="feedback">'+$esc(hintText(i))+'</div>':"")+(solved?'<div class="feedback">Сигнал принят! '+(roomData.attempts?.[i]?.[uid]?.points||"")+' очков</div>':'')+'<div class="actions" style="margin-top:14px"><button class="btn gold" id="hint" '+(hint||solved?"disabled":"")+'>✦ Подсказка · −30 очков</button><span class="muted" style="align-self:center">'+players().filter(x=>x.solved?.[i]).length+' / '+players().length+' готовы</span></div>'}
 function switchUI(k,v){return '<div class="switch"><b>'+k+'</b><button class="'+(v?"on":"")+'" data-toggle="'+k+'"></button><small>'+(v?"1":"0")+'</small></div>'}
 function roundOne(){let s=stageState.bits||{A:false,B:false,C:false},y=(s.A&&!s.B)||s.C;return '<div class="stage-grid"><div class="stage"><div class="eyebrow">ПАНЕЛЬ ПИТАНИЯ</div><div class="formula">Y = (A AND NOT B) OR C</div><div class="switches">'+["A","B","C"].map(k=>switchUI(k,s[k])).join("")+'</div><div class="output"><span><i class="lamp '+(y?"on":"")+'"></i>ВЫХОД Y</span><strong>'+(y?1:0)+'</strong></div></div><aside class="stage-side"><h2>Включи питание</h2><p>Зажги лампу. C должен быть выключен.</p><button class="btn primary" id="submit" '+(roomData.players?.[uid]?.solved?.[0]?"disabled":"")+'>Зафиксировать ⚡</button></aside></div>'}
-function roundTwo(){let g=stageState.gate||null,a=!!stageState.a,b=!!stageState.b;let rows=[[0,0],[0,1],[1,0],[1,1]];return '<div class="stage-grid"><div class="stage"><div class="eyebrow">СЛОТ ВЕНТИЛЯ</div><div class="formula">A, B → [ '+(g||"?")+' ] → Y</div><div class="gate-options">'+["AND","OR","XOR","NOT"].map(x=>'<button class="gate '+(g===x?"selected":"")+'" data-gate="'+x+'"><b>'+({AND:"∧",OR:"≥1",XOR:"⊕",NOT:"¬"}[x])+'</b>'+x+'</button>').join("")+'</div><div class="slot '+(g?"filled":"")+'" id="gateSlot">'+(g?"Вентиль "+g+" установлен":"Перетащи или выбери вентиль")+'</div><table class="truth"><tr><th>AB</th><th>Нужно</th><th>Схема</th></tr>'+rows.map(([x,y])=>'<tr><td>'+x+y+'</td><td>'+(x!==y?1:0)+'</td><td>'+(g?Number(gate(g,!!x,!!y)):"—")+'</td></tr>').join("")+'</table></div><aside class="stage-side"><h2>Проверь схему</h2><p>Включай разные комбинации входов.</p><div class="switches">'+switchUI("A",a)+switchUI("B",b)+'</div><div class="output"><span><i class="lamp '+(g&&gate(g,a,b)?"on":"")+'"></i>Y</span><strong>'+(g?Number(gate(g,a,b)):"—")+'</strong></div><button class="btn primary" id="submit" '+(!g?"disabled":"")+'>Вставить вентиль ✓</button></aside></div>'}
+function gateIcon(name){
+ const paths={
+  AND:'<path d="M12 8 H29 A16 16 0 0 1 29 40 H12 Z"/>',
+  OR:'<path d="M10 8 Q25 24 10 40 Q31 40 51 24 Q31 8 10 8 Z"/>',
+  XOR:'<path d="M4 8 Q19 24 4 40 M12 8 Q27 24 12 40 Q33 40 53 24 Q33 8 12 8 Z"/>',
+  NOT:'<path d="M12 8 L42 24 L12 40 Z"/><circle cx="47" cy="24" r="4"/>'
+ };
+ let input=name==="NOT"?'<path d="M2 24 H12"/>':'<path d="M2 16 H12 M2 32 H12"/>';
+ let output=name==="NOT"?'<path d="M51 24 H62"/>':'<path d="M51 24 H62"/>';
+ return '<svg class="gate-symbol" viewBox="0 0 64 48" aria-hidden="true">'+input+paths[name]+output+'</svg>';
+}
+function setupGateDrag(){
+ const slot=$("#gateSlot");
+ if(!slot)return;
+ document.querySelectorAll("[data-gate]").forEach(b=>b.addEventListener("dragstart",e=>{
+  if(!e.dataTransfer)return;
+  e.dataTransfer.setData("text/plain",b.dataset.gate);
+  e.dataTransfer.effectAllowed="copy";
+ }));
+ slot.addEventListener("dragover",e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect="copy";slot.classList.add("drag-over")});
+ slot.addEventListener("dragleave",()=>slot.classList.remove("drag-over"));
+ slot.addEventListener("drop",e=>{
+  e.preventDefault();slot.classList.remove("drag-over");
+  const picked=e.dataTransfer?e.dataTransfer.getData("text/plain"):"";
+  if(["AND","OR","XOR","NOT"].includes(picked)){stageState.gate=picked;draw()}
+ });
+}
+function roundTwo(){
+ let g=stageState.gate||null,a=!!stageState.a,b=!!stageState.b,solved=!!roomData.players?.[uid]?.solved?.[1];
+ let rows=[[0,0],[0,1],[1,0],[1,1]],out=g?Number(gate(g,a,b)):"—";
+ let inputs=["A","B"].map(k=>{
+  let value=k==="A"?a:b;
+  return '<div class="logic-input"><div class="logic-input-head"><b>'+k+'</b><span class="signal-dot '+(value?"on":"")+'"></span></div><button type="button" class="logic-toggle '+(value?"on":"")+'" data-toggle="'+k+'" aria-pressed="'+(value?"true":"false")+'" aria-label="Переключить вход '+k+'" '+(solved?"disabled":"")+'><span></span></button><small>ВХОД '+k+' · '+(value?1:0)+'</small></div>';
+ }).join("");
+ let actualRows=rows.map(([x,y])=>{
+  let expected=Number(x!==y),actual=g?Number(gate(g,!!x,!!y)):null;
+  return '<tr class="'+(g&&actual===expected?'match':'')+'"><td>'+x+'</td><td>'+y+'</td><td>'+expected+'</td><td>'+(g?actual:"—")+'</td></tr>';
+ }).join("");
+ let options=["AND","OR","XOR","NOT"].map(x=>{
+  return '<button type="button" class="visual-gate '+(g===x?"selected":"")+'" data-gate="'+x+'" draggable="true" aria-label="Выбрать вентиль '+x+'" '+(solved?"disabled":"")+'>'+gateIcon(x)+'<span>'+x+'</span></button>';
+ }).join("");
+ let samples=[[0,1],[1,0],[1,1]];
+ let sampleHtml=samples.map(([x,y])=>{
+  let result=g?Number(gate(g,!!x,!!y)):"—";
+  return '<div class="signal-sample"><span>A='+x+', B='+y+'</span><b>Y = '+result+'</b></div>';
+ }).join("");
+ return '<div class="gate-game">'+
+  '<div class="gate-circuit-layout">'+
+   '<div class="circuit-board">'+
+    '<svg class="circuit-wires" viewBox="0 0 760 220" preserveAspectRatio="none" aria-hidden="true"><path d="M112 66 H205 Q226 66 226 88 V100 H315"/><path d="M112 154 H205 Q226 154 226 132 V120 H315"/><path d="M445 110 H648"/></svg>'+
+    '<div class="logic-inputs">'+inputs+'</div>'+
+    '<div class="gate-dropzone '+(g?"filled":"")+'" id="gateSlot" aria-label="Слот для логического вентиля">'+
+     (g?'<div class="installed-gate">'+gateIcon(g)+'<strong>'+g+'</strong><small>ВЕНТИЛЬ УСТАНОВЛЕН</small></div>':'<span class="gate-slot-question">?</span><strong>Слот вентиля</strong><small>Перетащи элемент сюда</small>')+
+    '</div>'+
+    '<div class="logic-output"><div class="logic-output-head"><b>Y</b><span class="signal-dot '+(out===1?"on":"")+'"></span></div><strong class="logic-output-value">'+out+'</strong><small>ВЫХОД СХЕМЫ</small></div>'+
+   '</div>'+
+   '<aside class="truth-panel"><h3>Требуемый сигнал</h3><p>Сверь все четыре комбинации</p><table class="truth-table"><thead><tr><th>A</th><th>B</th><th>Y</th><th>СХЕМА</th></tr></thead><tbody>'+actualRows+'</tbody></table><div class="truth-legend"><span><i class="legend-dot"></i> Совпадает</span><span>Цель: XOR</span></div></aside>'+
+  '</div>'+
+  '<div class="gate-drag-hint"><span class="drag-hint-icon">↗</span> Перетащи вентиль в слот или коснись карточки</div>'+
+  '<div class="gate-options visual-gates">'+options+'</div>'+
+  '<div class="signal-check"><div class="signal-check-title"><span class="signal-bars">▮▮▮</span><div><strong>Проверка сигнала</strong><small>Пример работы выбранной схемы</small></div></div><div class="signal-samples">'+sampleHtml+'</div></div>'+
+  '<div class="gate-game-footer"><button class="btn primary" id="submit" '+(!g||solved?"disabled":"")+'>Проверить решение →</button><span>Нужное состояние: 00 → 0 · 01 → 1 · 10 → 1 · 11 → 0</span></div>'+
+ '</div>';
+}
 function roundThree(){let as=stageState.as||{},sel=stageState.sel;let cards=shuffle(exprs);return '<div class="stage"><div class="eyebrow">СИГНАЛЫ В СЕТИ</div><p class="muted">Выбери карточку, затем коснись канала A или B.</p><div class="exprs">'+cards.map(e=>'<button class="expr '+(sel===e.id?"selected":"")+'" data-expr="'+e.id+'" '+(as[e.id]?"disabled":"")+'>'+(as[e.id]?"✓ ":"↗ ")+$esc(e.t)+'</button>').join("")+'</div><div class="targets">'+["A","B"].map(k=>'<div class="target" data-target="'+k+'"><h3>Канал '+k+'</h3>'+exprs.filter(e=>as[e.id]===k).map(e=>'<span class="chip">Сигнал #'+e.id+'</span>').join("")+'</div>').join("")+'</div><div class="actions" style="margin-top:14px"><button class="btn primary" id="submit" '+(Object.keys(as).length!==4?"disabled":"")+'>Отправить сигналы →</button></div></div>'}
 function roundFour(){let g=stageState.gate||"AND",s=stageState.bits||{A:false,B:false,C:false};let y=g==="AND"?(s.A&&s.B)&&s.C:(s.A&&s.B)||s.C;return '<div class="stage-grid"><div class="stage"><div class="eyebrow">ПЛАТА №04 · СБОЙ</div><div class="formula">Y = (A AND B) OR C</div><div class="flow"><span>A ─ B</span><span class="node">AND</span><span class="node '+(g==="OR"?"good":"fault")+'">'+g+'</span><span>Y</span></div><p class="muted">Второй вентиль перегорел. Замени его.</p><div class="gate-options">'+["AND","OR","XOR","NOT"].map(x=>'<button class="gate '+(g===x?"selected":"")+'" data-gate="'+x+'"><b>'+({AND:"∧",OR:"≥1",XOR:"⊕",NOT:"¬"}[x])+'</b>'+x+'</button>').join("")+'</div></div><aside class="stage-side"><h2>Проверь выход</h2><div class="switches">'+["A","B","C"].map(k=>switchUI(k,s[k])).join("")+'</div><div class="output"><span><i class="lamp '+(y?"on":"")+'"></i>Y</span><strong>'+Number(y)+'</strong></div><button class="btn primary" id="submit">Проверить плату ✓</button></aside></div>'}
 function hintText(i){return ["Установи C = 0. Тогда A должен быть 1, а B — 0.","Нужна единица, когда входы разные. Попробуй XOR.","Вынеси общий множитель: X AND 1 = X.","Первый AND уже правильный. Второй должен пропускать сигнал, если один из входов равен 1."][i]}
@@ -50,7 +113,7 @@ function intermission(){let i=roomData.game.roundIndex;return '<div class="panel
 function finalView(){let ps=players(),top=ps.slice(0,3),medals=["🥇","🥈","🥉"];let elapsed=(roomData.game.completedAt||Date.now())-(roomData.game.startedAt||Date.now());return '<div class="head"><div><div class="eyebrow">МИССИЯ ВЫПОЛНЕНА</div><h1>Станция работает!</h1><p>Команда восстановила все системы.</p></div><div class="code"><small>ВРЕМЯ МИССИИ</small><strong>'+timeFmt(elapsed/1000)+'</strong></div></div><div class="podium">'+top.map((p,i)=>'<div class="'+(i===0?"first":"")+'"><div style="font-size:26px">'+medals[i]+'</div><b>'+$esc(p.name)+'</b><strong>'+ (p.score||0)+'</strong><small>очков</small></div>').join("")+'</div><section class="panel"><h2>Итоговый рейтинг</h2><table class="leader"><tr><th>#</th><th>Игрок</th><th>Очки</th><th>✓</th><th>Ошибки</th></tr>'+ps.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+$esc(p.name)+'</td><td><b>'+(p.score||0)+'</b></td><td>'+(p.correct||0)+'</td><td>'+(p.wrong||0)+'</td></tr>').join("")+'</table></section><section class="panel" style="margin-top:14px"><h2>Какие сигналы использовали</h2><p class="muted">AND · OR · NOT · XOR — четыре операции, которые вернули станции питание.</p><button class="btn light" id="home">На главную</button></section>'}
 async function next(){advancing=false;let i=roomData.game.roundIndex;if(i+1>=roomData.meta.settings.rounds){await roomRef.child("game").update({phase:"final",completedAt:Date.now()})}else{stageState={};await roomRef.child("game").update({phase:"round",roundIndex:i+1,roundStartedAt:Date.now(),deadline:Date.now()+roomData.meta.settings.timeLimit*1000})}}
 async function timerCheck(){if(!roomData?.game||roomData.game.phase!=="round")return;let left=Math.max(0,(roomData.game.deadline||Date.now()+60000)-Date.now());if($("#clock"))$("#clock").textContent=timeFmt(left/1000);let i=roomData.game.roundIndex;let active=players().filter(p=>p.online!==false);let allDone=active.length>0&&active.every(p=>!!p.solved?.[i]);if(isHost&&!advancing&&(left<=0||allDone)){advancing=true;await roomRef.child("game").update({phase:"intermission",deadline:0});}}
-function draw(){if(!roomData?.game||!roomData.meta)return;if(tick){clearInterval(tick);tick=null}let phase=roomData.game.phase;let html=phase==="lobby"?lobby():phase==="round"?roundView():phase==="intermission"?intermission():phase==="final"?finalView():"";shell(html);if(phase==="lobby"){drawQR();$("#copyCode")?.addEventListener("click",()=>navigator.clipboard.writeText(roomCode).then(()=>toast("Код скопирован")));$("#copyLink")?.addEventListener("click",()=>navigator.clipboard.writeText(invite()).then(()=>toast("Ссылка скопирована")));$("#start")?.addEventListener("click",begin)}if(phase==="round"){elapsedStart=roomData.game.roundStartedAt||Date.now();$("#hint")?.addEventListener("click",askHint);$("#submit")?.addEventListener("click",submit);document.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=()=>{let k=b.dataset.toggle;if(roomData.game.roundIndex===1){stageState[k.toLowerCase()]=!stageState[k.toLowerCase()]}else{stageState.bits=stageState.bits||{A:false,B:false,C:false};stageState.bits[k]=!stageState.bits[k]}draw()});document.querySelectorAll("[data-gate]").forEach(b=>b.onclick=()=>{stageState.gate=b.dataset.gate;draw()});document.querySelectorAll("[data-expr]").forEach(b=>b.onclick=()=>{stageState.sel=+b.dataset.expr;draw()});document.querySelectorAll("[data-target]").forEach(b=>b.onclick=()=>{if(!stageState.sel)return toast("Сначала выбери карточку");stageState.as=stageState.as||{};stageState.as[stageState.sel]=b.dataset.target;stageState.sel=null;draw()});tick=setInterval(timerCheck,500)}if(phase==="intermission"){advancing=false;}if(phase==="intermission")$("#next")?.addEventListener("click",next);if(phase==="final")$("#home")?.addEventListener("click",()=>location.href=location.pathname)}
+function draw(){if(!roomData?.game||!roomData.meta)return;if(tick){clearInterval(tick);tick=null}let phase=roomData.game.phase;let html=phase==="lobby"?lobby():phase==="round"?roundView():phase==="intermission"?intermission():phase==="final"?finalView():"";shell(html);if(phase==="lobby"){drawQR();$("#copyCode")?.addEventListener("click",()=>navigator.clipboard.writeText(roomCode).then(()=>toast("Код скопирован")));$("#copyLink")?.addEventListener("click",()=>navigator.clipboard.writeText(invite()).then(()=>toast("Ссылка скопирована")));$("#start")?.addEventListener("click",begin)}if(phase==="round"){elapsedStart=roomData.game.roundStartedAt||Date.now();$("#hint")?.addEventListener("click",askHint);$("#submit")?.addEventListener("click",submit);document.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=()=>{let k=b.dataset.toggle;if(roomData.game.roundIndex===1){stageState[k.toLowerCase()]=!stageState[k.toLowerCase()]}else{stageState.bits=stageState.bits||{A:false,B:false,C:false};stageState.bits[k]=!stageState.bits[k]}draw()});document.querySelectorAll("[data-gate]").forEach(b=>b.onclick=()=>{stageState.gate=b.dataset.gate;draw()});if(roomData.game.roundIndex===1)setupGateDrag();document.querySelectorAll("[data-expr]").forEach(b=>b.onclick=()=>{stageState.sel=+b.dataset.expr;draw()});document.querySelectorAll("[data-target]").forEach(b=>b.onclick=()=>{if(!stageState.sel)return toast("Сначала выбери карточку");stageState.as=stageState.as||{};stageState.as[stageState.sel]=b.dataset.target;stageState.sel=null;draw()});tick=setInterval(timerCheck,500)}if(phase==="intermission"){advancing=false;}if(phase==="intermission")$("#next")?.addEventListener("click",next);if(phase==="final")$("#home")?.addEventListener("click",()=>location.href=location.pathname)}
 function start(){initFirebase();home();if(db){auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{})}}
 start();
 })();
